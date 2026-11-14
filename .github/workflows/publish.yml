@@ -12,12 +12,24 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
       - name: Publish to npm
-        run: npm publish --access public
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NPM_TOKEN_INPUT: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -n "$NPM_TOKEN_INPUT" ]; then
+            if NODE_AUTH_TOKEN="$NPM_TOKEN_INPUT" npm publish --access public; then
+              exit 0
+            fi
+            echo "::warning::Publishing with NPM_TOKEN failed; falling back to npm OIDC Trusted Publishing."
+          fi
+          rm -f "$NPM_CONFIG_USERCONFIG" "${RUNNER_TEMP}/.npmrc"
+          unset NODE_AUTH_TOKEN NPM_CONFIG_USERCONFIG
+          npm publish --access public || {
+            echo "::error::npm publish failed. Configure NPM_TOKEN secret (required for initial npm publish) or npm OIDC Trusted Publishing."
+            exit 1
+          }
